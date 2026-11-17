@@ -1,0 +1,245 @@
+#include <Arduino.h>
+
+/*
+ * Heat-Activated Pet Water Dispenser with Automatic Disposal  (v2)
+ * Arduino Uno + DS18B20 module + Water Level Sensor module + I2C LCD + SG90 servo(s)
+ *
+ * WIRING
+ *  DS18B20 module   : VCC->5V, GND->GND, DAT->D2
+ *  Water level mod. : + -> D7, - -> GND, S -> A0
+ *  LCD I2C          : VCC->5V, GND->GND, SDA->A4, SCL->A5
+ *  Servo 1 (faucet) : signal->D9,  red->5V, brown->GND
+ *  Servo 2 (drain)  : signal->D10, red->5V, brown->GND
+ */
+
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <LiquidCrystal_I2C.h>
+#include <Servo.h>
+
+// ---------------- PINS ----------------
+const uint8_t PIN_TEMP        = 2;
+const uint8_t PIN_LEVEL_POWER = 7;
+const uint8_t PIN_LEVEL       = A0;
+const uint8_t PIN_FAUCET      = 9;
+const uint8_t PIN_DRAIN       = 10;
+
+// ---------------- SETTINGS (tune during testing) ----------------
+const float TEMP_ON  = 32.0;   // °C: hot at or above this
+const float TEMP_OFF = 30.0;   // °C: no longer hot below this
+
+// Water level raw values (0-1023). CALIBRATE using "Lvl raw" in Serial Monitor.
+const int LEVEL_EMPTY  = 100;  // at or below = bowl empty
+const int LEVEL_REFILL = 350;  // below this while hot = top up
+const int LEVEL_FULL   = 500;  // at or above = stop filling
+
+#define DEMO_MODE true          // true = 2 minutes (demo), false = 6 hours
+#if DEMO_MODE
+  const unsigned long STAGNANT_MS = 2UL * 60UL * 1000UL;
+#else
+  const unsigned long STAGNANT_MS = 6UL * 60UL * 60UL * 1000UL;
+#endif
+
+const unsigned long SENSOR_READ_MS  = 1000;
+const unsigned long LCD_UPDATE_MS   = 500;
+const unsigned long FILL_TIMEOUT_MS = 20000;
+const unsigned long DRAIN_MAX_MS    = 30000;
+const unsigned long FAULT_RETRY_MS  = 10000;
+
+// Servo angles (calibrate on your actual faucet / pinch clamp)
+const int FAUCET_CLOSED = 0;
+const int FAUCET_OPEN   = 90;
+const int DRAIN_CLOSED  = 0;
+const int DRAIN_OPEN    = 70;
+
+// LCD address: usually 0x27, sometimes 0x3F
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// ---------------- OBJECTS ----------------
+OneWire oneWire(PIN_TEMP);
+DallasTemperature sensors(&oneWire);
+Servo faucet, drain;
+
+// ---------------- STATE ----------------
+enum State { IDLE, DISPENSING, HOLDING, DRAINING, FAULT };
+State state = IDLE;
+const char* STATE_NAMES[] = {"IDLE", "DISPENSING", "HOLDING", "DRAINING", "FAULT"};
+
+float tempC = 0;
+int   level = 0;
+bool  hot = false;
+bool  hasWater = false;
+const char* faultMsg = "";
+
+unsigned long lastSensorRead = 0;
+unsigned long lastLcdUpdate  = 0;
+unsigned long stateStart     = 0;
+unsigned long waterAge0      = 0;
+
+// ---------------- HELPERS ----------------
+void setFaucet(bool open) { faucet.write(open ? FAUCET_OPEN : FAUCET_CLOSED); }
+void setDrain(bool open)  { drain.write(open ? DRAIN_OPEN : DRAIN_CLOSED); }
+
+bool sensorOK()    { return tempC > -100 && tempC < 85; }  // -127 = disconnected
+bool bowlFull()    { return level >= LEVEL_FULL; }
+bool bowlEmpty()   { return level <= LEVEL_EMPTY; }
+bool needsRefill() { return level < LEVEL_REFILL; }
+
+int readLevel() {
+  digitalWrite(PIN_LEVEL_POWER, HIGH);   // power sensor only while reading
+  delay(10);
+  int v = analogRead(PIN_LEVEL);
+  digitalWrite(PIN_LEVEL_POWER, LOW);
+  return v;
+}
+
+int levelPercent() {
+  long p = map(level, LEVEL_EMPTY, LEVEL_FULL, 0, 100);
+  return constrain(p, 0, 100);
+}
+
+void goTo(State s) {
+  state = s;
+  stateStart = millis();
+  Serial.print(F("-> STATE: "));
+  Serial.println(STATE_NAMES[s]);
+}
+
+void readSensors() {
+  if (millis() - lastSensorRead < SENSOR_READ_MS) return;
+  lastSensorRead = millis();
+
+  tempC = sensors.getTempCByIndex(0);   // result of the previous request
+  sensors.requestTemperatures();        // start next conversion (non-blocking)
+  level = readLevel();
+
+  if (tempC >= TEMP_ON) hot = true;
+  else if (tempC < TEMP_OFF) hot = false;
+
+  Serial.print(F("Temp: ")); Serial.print(tempC, 1);
+  Serial.print(F(" C | Lvl raw: ")); Serial.print(level);
+  Serial.print(F(" (")); Serial.print(levelPercent()); Serial.print(F("%)"));
+  Serial.print(F(" | Hot: ")); Serial.println(hot ? "YES" : "NO");
+}
+
+void lcdLine(uint8_t row, const String& text) {
+  String t = text;
+  while (t.length() < 16) t += ' ';
+  lcd.setCursor(0, row);
+  lcd.print(t.substring(0, 16));
+}
+
+String twoDigits(unsigned long v) { return (v < 10 ? "0" : "") + String(v); }
+
+void updateLCD() {
+  if (millis() - lastLcdUpdate < LCD_UPDATE_MS) return;
+  lastLcdUpdate = millis();
+
+  String l1 = "T:" + (sensorOK() ? String(tempC, 1) + "C" : String("ERR")) +
+              " L:" + String(levelPercent()) + "%";
+  lcdLine(0, l1);
+
+  String l2;
+  switch (state) {
+    case IDLE:       l2 = hot ? "HOT - ready" : "Monitoring..."; break;
+    case DISPENSING: l2 = "Filling bowl..."; break;
+    case DRAINING:   l2 = "Draining..."; break;
+    case FAULT:      l2 = String("FAULT:") + faultMsg; break;
+    case HOLDING: {
+      unsigned long age  = millis() - waterAge0;
+      unsigned long left = (age >= STAGNANT_MS) ? 0 : (STAGNANT_MS - age) / 1000;
+      l2 = "Fresh " + twoDigits(left / 3600) + ":" + twoDigits((left / 60) % 60) +
+           ":" + twoDigits(left % 60);
+      break;
+    }
+  }
+  lcdLine(1, l2);
+}
+
+// ---------------- SETUP ----------------
+void setup() {
+  Serial.begin(9600);
+  pinMode(PIN_LEVEL_POWER, OUTPUT);
+  digitalWrite(PIN_LEVEL_POWER, LOW);
+
+  lcd.init();
+  lcd.backlight();
+  lcdLine(0, "Pet Hydration");
+  lcdLine(1, "Starting...");
+
+  faucet.attach(PIN_FAUCET);
+  drain.attach(PIN_DRAIN);
+  setFaucet(false);
+  setDrain(false);
+
+  sensors.begin();
+  sensors.requestTemperatures();
+  tempC = sensors.getTempCByIndex(0);
+  sensors.setWaitForConversion(false);
+  level = readLevel();
+
+  hasWater = !bowlEmpty();
+  if (hasWater) waterAge0 = millis();
+  delay(1000);
+  goTo(IDLE);
+}
+
+// ---------------- LOOP ----------------
+void loop() {
+  readSensors();
+  unsigned long now = millis();
+
+  if (!sensorOK() && state != DRAINING && state != FAULT) {
+    setFaucet(false);
+    faultMsg = "SENSOR";
+    goTo(FAULT);
+  }
+
+  switch (state) {
+    case IDLE:
+      if (hasWater) goTo(HOLDING);
+      else if (hot && !bowlFull()) { setFaucet(true); goTo(DISPENSING); }
+      break;
+
+    case DISPENSING:
+      if (bowlFull()) {
+        setFaucet(false);
+        if (!hasWater) { waterAge0 = now; hasWater = true; }
+        goTo(HOLDING);
+      } else if (now - stateStart >= FILL_TIMEOUT_MS) {
+        setFaucet(false);
+        faultMsg = "NO WATER";
+        Serial.println(F("!! Fill timeout - reservoir empty or faucet stuck"));
+        goTo(FAULT);
+      }
+      break;
+
+    case HOLDING:
+      if (now - waterAge0 >= STAGNANT_MS) {
+        setDrain(true);
+        goTo(DRAINING);
+      } else if (bowlEmpty()) {
+        hasWater = false;
+        goTo(IDLE);
+      } else if (hot && needsRefill()) {
+        setFaucet(true);
+        goTo(DISPENSING);
+      }
+      break;
+
+    case DRAINING:
+      if (bowlEmpty() || now - stateStart >= DRAIN_MAX_MS) {
+        delay(2000);
+        setDrain(false);
+        hasWater = false;
+        goTo(IDLE);
+      }
+      break;
+
+    case FAULT:
+      if (sensorOK() && now - stateStart >= FAULT_RETRY_MS) goTo(IDLE);
+      break;
+  }
+
+  updateLCD();
+}

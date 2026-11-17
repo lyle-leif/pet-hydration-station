@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "author": "Lyle",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-arduino-uno", "id": "uno", "top": 0, "left": 0, "attrs": {} },
+    { "type": "board-ds18b20", "id": "temp1", "top": -140, "left": -60, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "level1", "top": -150, "left": 60, "attrs": {} },
+    { "type": "wokwi-lcd1602", "id": "lcd1", "top": 240, "left": 20, "attrs": { "pins": "i2c" } },
+    { "type": "wokwi-servo", "id": "servo1", "top": -160, "left": 330, "attrs": {} },
+    { "type": "wokwi-servo", "id": "servo2", "top": -40, "left": 330, "attrs": {} }
+  ],
+  "connections": [
+    [ "temp1:VCC", "uno:5V", "red", [] ],
+    [ "temp1:GND", "uno:GND.2", "black", [] ],
+    [ "temp1:DQ", "uno:2", "gold", [] ],
+
+    [ "level1:VCC", "uno:5V", "red", [] ],
+    [ "level1:GND", "uno:GND.2", "black", [] ],
+    [ "level1:SIG", "uno:A0", "green", [] ],
+
+    [ "lcd1:VCC", "uno:5V", "red", [] ],
+    [ "lcd1:GND", "uno:GND.3", "black", [] ],
+    [ "lcd1:SDA", "uno:A4", "blue", [] ],
+    [ "lcd1:SCL", "uno:A5", "purple", [] ],
+
+    [ "servo1:PWM", "uno:9", "orange", [] ],
+    [ "servo1:V+", "uno:5V", "red", [] ],
+    [ "servo1:GND", "uno:GND.1", "black", [] ],
+
+    [ "servo2:PWM", "uno:10", "orange", [] ],
+    [ "servo2:V+", "uno:5V", "red", [] ],
+    [ "servo2:GND", "uno:GND.1", "black", [] ]
+  ],
+  "dependencies": {}
+}
