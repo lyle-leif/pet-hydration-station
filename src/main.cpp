@@ -5,11 +5,12 @@
  * ================================================================
  *
  *  WHAT IT DOES
- *  When it is hot (>= 33.0 C) OR the bowl is empty (0 %), a servo
+ *  When it is hot (>= 33.0 C) OR the bowl is low (<= 10 %), a servo
  *  turns the faucet OPEN (only if the bowl is below 75 %). When the bowl reaches 75 %, the servo turns
  *  the faucet CLOSED again. An I2C LCD shows the temperature, status
- *  and water level. Two safety rules protect against flooding:
- *    - fill timeout (20 s)  -> close faucet, show "NO WATER"
+ *  and water level. Safety rules protect against flooding:
+ *    - no water detected within 60 s -> close faucet, show "NO WATER"
+ *    - no filling progress for 120 s -> close faucet, show "NO WATER"
  *    - bad temperature read -> keep faucet closed, show "SENSOR ERROR"
  *
  *  WIRING
@@ -63,10 +64,12 @@ const uint8_t LCD_ROWS    = 2;
 const float TEMP_THRESHOLD = 33.0;    // degrees C: "hot" at or above this
 
 // ---- Water level (in percent, 0-100) ----
-const int LEVEL_OPEN  = 0;            // open faucet when level is at/below this
+const int LEVEL_OPEN  = 10;           // open faucet when level is at/below this
 const int LEVEL_CLOSE = 75;           // close faucet when level reaches this
 const int FULL_HYSTERESIS = 5;        // stay "FULL" until level drops below 75-5 = 70 %
                                       // (stops the display flickering near 75 %)
+const uint8_t LEVEL_SAMPLE_COUNT = 5; // median filter rejects isolated noisy samples
+const uint8_t HOT_REOPEN_READINGS = 3; // consecutive low readings before a hot top-up
 
 // ---- Water level calibration (raw analogRead values, 0-1023) ----
 // HOW TO CALIBRATE:
@@ -79,13 +82,14 @@ const int LEVEL_RAW_FULL  = 520;
 // ---- Servo (SG92R) ----
 // Adjust these angles so they match your faucet's closed and open positions.
 // If the servo turns the wrong way for your faucet, swap the two numbers
-// (for example CLOSED = 90, OPEN = 0) or mount the servo the other way round.
+// (for example CLOSED = 180, OPEN = 0) or mount the servo the other way round.
 const int SERVO_CLOSED_ANGLE = 0;
-const int SERVO_OPEN_ANGLE   = 90;
+const int SERVO_OPEN_ANGLE   = 180;
 
 // ---- LCD test mode ----
-// true  = line 2 shows "OPEN" / "CLOSE" (what the servo is doing) - for testing
-// false = line 2 shows the normal status (REFILL, FULL, Monitoring..., ...)
+// true  = line 2 shows "OPEN" / "CLOSE" for the last commanded servo angle
+// false = line 2 shows the normal status (OPEN, FILLING, FULL, Monitoring..., ...)
+// Filling progress and fault messages take priority in both modes.
 const bool LCD_SHOW_SERVO = true;
 const int SERVO_STEP_DEG     = 180;   // move 180 degrees at once = full servo speed
 const unsigned long SERVO_STEP_MS = 15;  // (use a small step like 2 for a slow, gentle turn)
@@ -94,7 +98,8 @@ const unsigned long SERVO_STEP_MS = 15;  // (use a small step like 2 for a slow,
 // ---- Timing ----
 const unsigned long SENSOR_INTERVAL_MS = 1000;   // read sensors + print every 1 s
 const unsigned long LCD_INTERVAL_MS    = 250;    // refresh LCD 4 times per second
-const unsigned long FILL_TIMEOUT_MS    = 20000;  // max time the faucet may stay open
+const unsigned long NO_WATER_TIMEOUT_MS = 60000; // max wait for at least 1% water
+const unsigned long FILL_STALL_TIMEOUT_MS = 120000; // max time without a new highest level
 const unsigned long NO_WATER_RETRY_MS  = 60000;  // after "NO WATER", try again after 60 s
 const unsigned long LEVEL_SETTLE_MS    = 10;     // let level sensor power up before reading
 const unsigned long LCD_ALTERNATE_MS   = 2000;   // swap long status text / level every 2 s
@@ -110,8 +115,8 @@ Servo             faucetServo;
 // ================================================================
 //  3. STATE MACHINE
 // ================================================================
-//  IDLE      -> waiting ("Monitoring..."). Opens when hot OR bowl empty.
-//  REFILLING -> faucet open ("REFILL"). Closes at 75 % or after timeout.
+//  IDLE      -> waiting ("Monitoring..."). Opens when hot OR bowl low (<= 10%).
+//  REFILLING -> "OPEN" until the level rises, then "FILLING". Closes at 75 % or timeout.
 //  FULL      -> faucet closed after a good fill ("FULL").
 //  FAULT     -> faucet closed because of a problem ("NO WATER" / "SENSOR ERROR").
 enum State { IDLE, REFILLING, FULL, FAULT };
@@ -130,14 +135,19 @@ bool  haveFirstReading = false;              // false until the first 1 s read
 int levelRaw     = 0;    // 0-1023 from the sensor
 int levelPercent = 0;    // 0-100 %
 
-int servoAngle  = SERVO_CLOSED_ANGLE;  // where the servo is right now
+int servoAngle  = SERVO_CLOSED_ANGLE;  // last commanded angle (no position feedback)
 int servoTarget = SERVO_CLOSED_ANGLE;  // where the servo is moving to
 
 unsigned long lastSensorMs    = 0;
 unsigned long lastLcdMs       = 0;
 unsigned long lastServoStepMs = 0;
 unsigned long fillStartMs     = 0;   // when the faucet was opened
-unsigned long faultStartMs    = 0;   // when the fault happened
+unsigned long fillLastProgressMs = 0; // opening time or latest new highest level
+int fillStartLevel = 0;              // percentage when this fill started
+int fillPeakLevel  = 0;              // highest percentage during this fill
+unsigned long faultStartMs    = 0;   // when a water timeout started its cooldown
+bool noWaterCooldownActive   = false; // independent of temperature sensor faults
+uint8_t hotBelowFullReadings = 0;
 
 bool lcdPresent = false;   // set in setup(); if false we skip LCD writes
 
@@ -171,8 +181,23 @@ void readWaterLevel() {
   digitalWrite(PIN_LEVEL_POWER, HIGH);   // power the sensor ON
   delay(LEVEL_SETTLE_MS);                // very short wait (10 ms) for it to settle
   analogRead(PIN_LEVEL_SIGNAL);          // first reading is thrown away
-  levelRaw = analogRead(PIN_LEVEL_SIGNAL);
+  int samples[LEVEL_SAMPLE_COUNT];
+  for (uint8_t i = 0; i < LEVEL_SAMPLE_COUNT; i++) {
+    samples[i] = analogRead(PIN_LEVEL_SIGNAL);
+  }
   digitalWrite(PIN_LEVEL_POWER, LOW);    // power OFF again (less corrosion)
+
+  // Sort the five readings and use the middle one, not a single spike.
+  for (uint8_t i = 1; i < LEVEL_SAMPLE_COUNT; i++) {
+    int sample = samples[i];
+    uint8_t j = i;
+    while (j > 0 && samples[j - 1] > sample) {
+      samples[j] = samples[j - 1];
+      j--;
+    }
+    samples[j] = sample;
+  }
+  levelRaw = samples[LEVEL_SAMPLE_COUNT / 2];
 
   // Straight-line conversion: EMPTY -> 0 %, FULL -> 100 %
   long pct = (long)(levelRaw - LEVEL_RAW_EMPTY) * 100L / (LEVEL_RAW_FULL - LEVEL_RAW_EMPTY);
@@ -206,7 +231,7 @@ void updateServo(unsigned long now) {
 // ---- Status text for line 2 of the LCD ----
 const char *statusText() {
   switch (state) {
-    case REFILLING: return "REFILL";
+    case REFILLING: return (fillPeakLevel > fillStartLevel) ? "FILLING" : "OPEN";
     case FULL:      return "FULL";
     case FAULT:     return (fault == FAULT_SENSOR) ? "SENSOR ERROR" : "NO WATER";
     default:        return "Monitoring...";
@@ -217,34 +242,57 @@ const char *statusText() {
 void enterState(State newState, Fault newFault = FAULT_NONE) {
   state = newState;
   fault = newFault;
+  hotBelowFullReadings = 0;
   Serial.print(F(">> State changed to: "));
   Serial.println(statusText());
+}
+
+// ---- Start each fill with fresh water-detection and progress tracking ----
+void startFill(unsigned long now) {
+  fillStartMs = now;
+  fillLastProgressMs = now;
+  fillStartLevel = levelPercent;
+  fillPeakLevel = levelPercent;
+  openFaucet();
+  enterState(REFILLING);
 }
 
 // ================================================================
 //  6. STATE MACHINE LOGIC (runs once per second, after new readings)
 // ================================================================
 void updateStateMachine(unsigned long now) {
+  if (noWaterCooldownActive && now - faultStartMs >= NO_WATER_RETRY_MS) {
+    noWaterCooldownActive = false;
+  }
+
   // Safety rule 7: a bad temperature reading always wins -> close faucet.
   if (!tempValid) {
     closeFaucet();
+    hotBelowFullReadings = 0;
     if (!(state == FAULT && fault == FAULT_SENSOR)) enterState(FAULT, FAULT_SENSOR);
     return;
   }
 
+  // A sensor error must not erase or restart an existing fill-fault cooldown.
+  if (noWaterCooldownActive) {
+    closeFaucet();
+    hotBelowFullReadings = 0;
+    if (!(state == FAULT && fault == FAULT_NO_WATER)) enterState(FAULT, FAULT_NO_WATER);
+    return;
+  }
+
   bool isHot      = (temperatureC >= TEMP_THRESHOLD);
-  bool bowlEmpty  = (levelPercent <= LEVEL_OPEN);
+  bool bowlLow    = (levelPercent <= LEVEL_OPEN);
   bool bowlFilled = (levelPercent >= LEVEL_CLOSE);
+  if (!isHot || bowlFilled) hotBelowFullReadings = 0;
 
   switch (state) {
 
     case IDLE:
-      // Rule 3: open when it is hot OR the bowl is empty
+      // Rule 3: open when it is hot OR the bowl is at/below the low-water threshold
       // (but never when the bowl is already filled to 75 % or more).
-      if ((isHot || bowlEmpty) && !bowlFilled) {
-        openFaucet();
-        fillStartMs = now;
-        enterState(REFILLING);
+      if ((isHot || bowlLow) && !bowlFilled) {
+        startFill(now);
       }
       break;
 
@@ -253,22 +301,32 @@ void updateStateMachine(unsigned long now) {
         // Rule 4: bowl reached 75 % -> close the faucet.
         closeFaucet();
         enterState(FULL);
-      } else if (now - fillStartMs >= FILL_TIMEOUT_MS) {
-        // Rule 6: open too long without filling -> tank empty or blocked.
+        break;
+      }
+
+      // Only a new highest filtered percentage counts as progress. Dips and
+      // recovery to the same level must not keep an empty source running.
+      if (levelPercent > fillPeakLevel) {
+        fillPeakLevel = levelPercent;
+        fillLastProgressMs = now;
+      }
+
+      if ((fillPeakLevel < 1 && now - fillStartMs >= NO_WATER_TIMEOUT_MS) ||
+          (fillPeakLevel >= 1 && now - fillLastProgressMs >= FILL_STALL_TIMEOUT_MS)) {
+        // No water arrived, or filling stopped before reaching 75%.
         closeFaucet();
         faultStartMs = now;
+        noWaterCooldownActive = true;
         enterState(FAULT, FAULT_NO_WATER);
       }
       break;
 
     case FULL:
-      if (isHot && !bowlFilled) {
-        // Hot (>= 33 C) and the level dropped below 75 %: top up right away,
-        // even though the bowl is not empty.
-        openFaucet();
-        fillStartMs = now;
-        enterState(REFILLING);
-      } else if (levelPercent < LEVEL_CLOSE - FULL_HYSTERESIS) {
+      if (bowlLow || (isHot && !bowlFilled &&
+                        ++hotBelowFullReadings >= HOT_REOPEN_READINGS)) {
+        // At/below 10%, refill immediately; hot top-ups above 10% need three low readings.
+        startFill(now);
+      } else if (!isHot && levelPercent < LEVEL_CLOSE - FULL_HYSTERESIS) {
         // Not hot: wait until the pet has drunk a little (below 70 %),
         // then go back to IDLE ("Monitoring...").
         enterState(IDLE);
@@ -276,13 +334,8 @@ void updateStateMachine(unsigned long now) {
       break;
 
     case FAULT:
-      if (fault == FAULT_SENSOR) {
-        // Sensor is OK again (we got past the check at the top) -> resume.
-        enterState(IDLE);
-      } else if (now - faultStartMs >= NO_WATER_RETRY_MS) {
-        // "NO WATER": wait a while (someone may refill the tank), then try again.
-        enterState(IDLE);
-      }
+      // Both safety checks above have cleared. Resume on the next reading.
+      enterState(IDLE);
       break;
   }
 }
@@ -307,15 +360,15 @@ void updateLcd(unsigned long now) {
   if (!haveFirstReading) { lcdPrintLine(1, ""); return; }
 
   const char *status = statusText();
-  if (LCD_SHOW_SERVO) {
-    // Test mode: show where the servo is going (OPEN or CLOSE)
-    status = (servoTarget == SERVO_OPEN_ANGLE) ? "OPEN" : "CLOSE";
+  if (LCD_SHOW_SERVO && state != FAULT && state != REFILLING) {
+    // Show the angle last commanded to the servo: 180 degrees OPEN, 0 CLOSE.
+    status = (servoAngle == SERVO_OPEN_ANGLE) ? "OPEN" : "CLOSE";
   }
   char levelStr[8];
   snprintf(levelStr, sizeof(levelStr), "L:%d%%", levelPercent);
 
   if (strlen(status) <= 9) {
-    // Short status fits next to the level, e.g. "REFILL   L:40%"
+    // Short status fits next to the level, e.g. "FILLING  L:40%"
     snprintf(line, sizeof(line), "%-9s%s", status, levelStr);
   } else {
     // "Monitoring..." and "SENSOR ERROR" are too long for both on one line,
@@ -334,6 +387,7 @@ void printSerial() {
   Serial.print(F(" (off="));     Serial.print(levelRawOff); Serial.print(F(")"));
   Serial.print(F("  level="));   Serial.print(levelPercent); Serial.print(F("%"));
   Serial.print(F("  servo="));   Serial.print(servoAngle);   Serial.print(F("deg"));
+  Serial.print(F("  target="));  Serial.print(servoTarget);  Serial.print(F("deg"));
   Serial.print(F("  status="));  Serial.println(statusText());
 }
 
@@ -341,6 +395,15 @@ void printSerial() {
 //  8. SETUP - runs once at power-on
 // ================================================================
 void setup() {
+  // Command CLOSED before any LCD initialization or sensor work.
+  faucetServo.write(SERVO_CLOSED_ANGLE);
+  faucetServo.attach(PIN_SERVO);
+  servoAngle  = SERVO_CLOSED_ANGLE;
+  servoTarget = SERVO_CLOSED_ANGLE;
+
+  pinMode(PIN_LEVEL_POWER, OUTPUT);
+  digitalWrite(PIN_LEVEL_POWER, LOW);
+
   Serial.begin(9600);
   Serial.println(F("Pet Water Dispenser starting..."));
 
@@ -371,18 +434,8 @@ void setup() {
   lcdPrintLine(0, "Starting...");
   lcdPrintLine(1, "");
 
-  // Water level sensor: keep it switched OFF until we read it
-  pinMode(PIN_LEVEL_POWER, OUTPUT);
-  digitalWrite(PIN_LEVEL_POWER, LOW);
-
-  // Servo: set the CLOSED angle BEFORE attach so it does not jump on power-up
-  faucetServo.write(SERVO_CLOSED_ANGLE);
-  faucetServo.attach(PIN_SERVO);
-  servoAngle  = SERVO_CLOSED_ANGLE;
-  servoTarget = SERVO_CLOSED_ANGLE;
-
   // Temperature sensor: non-blocking mode, start the first measurement now
-  Serial.println(F("[setup] Servo OK, starting temperature sensor..."));
+  Serial.println(F("[setup] Servo commanded closed, starting temperature sensor..."));
   tempSensor.begin();
   Serial.print(F("[setup] DS18B20 sensors found: "));
   Serial.println(tempSensor.getDeviceCount());   // should be 1
@@ -397,6 +450,7 @@ void setup() {
 // ================================================================
 void loop() {
   unsigned long now = millis();
+  bool sensorsUpdated = false;
 
   // Every 1 s: read sensors, decide what to do, print to Serial
   if (now - lastSensorMs >= SENSOR_INTERVAL_MS) {
@@ -404,12 +458,14 @@ void loop() {
     readTemperature();
     readWaterLevel();
     haveFirstReading = true;
+    now = millis();
     updateStateMachine(now);
-    printSerial();
+    sensorsUpdated = true;
   }
 
   // Every 15 ms: move the servo a little toward its target
   updateServo(now);
+  if (sensorsUpdated) printSerial();
 
   // Every 250 ms: refresh the LCD (only changed lines are redrawn)
   if (now - lastLcdMs >= LCD_INTERVAL_MS) {

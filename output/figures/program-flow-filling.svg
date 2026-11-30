@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="595.2755905511812pt" height="841.8897637795277pt" viewBox="0 0 595.2755905511812 841.8897637795277">
+<rect width="100%" height="100%" fill="white"/>
+<text x="297.6377952755906" y="27.16" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="13" font-weight="bold">(b) Water detection and filling control</text>
+<text x="297.6377952755906" y="43.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">Run after panel (a)&#x27;s safety checks, while the program is REFILLING</text>
+<polyline points="300,81 300,110" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="300,110 297.6,104.5 302.4,104.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="377,141 419,141" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="419,141 413.5,143.4 413.5,138.6" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="491,169 491,185" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="491,185 488.6,179.5 493.4,179.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="300,172 300,223" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="300,223 297.6,217.5 302.4,217.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="390,258 419,258" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="419,258 413.5,260.4 413.5,255.6" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="300,293 300,340" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="300,340 297.6,334.5 302.4,334.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="491,284 491,312 300,312" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="300,312 305.5,309.6 305.5,314.4" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="300,418 300,463" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="300,463 297.6,457.5 302.4,457.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="210,379 104,379 104,463" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="104,463 101.6,457.5 106.4,457.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="104,539 104,569" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="104,569 101.6,563.5 106.4,563.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="300,539 300,569" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="300,569 297.6,563.5 302.4,563.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="104,627 104,648" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="104,648 101.6,642.5 106.4,642.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="300,627 300,648" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="300,648 297.6,642.5 302.4,642.5" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="32,501 20,501 20,738 130,738" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="130,738 124.5,740.4 124.5,735.6" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="383,501 552,501 552,738 470,738" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="470,738 475.5,735.6 475.5,740.4" fill="black" stroke="black" stroke-width="0.4"/>
+<polyline points="300,767 300,783" fill="none" stroke="rgb(0,0,0)" stroke-width="0.9"/>
+<polygon points="300,783 297.6,777.5 302.4,777.5" fill="black" stroke="black" stroke-width="0.4"/>
+<circle cx="300" cy="68" r="13" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="71.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="bold">B</text>
+<polygon points="300,110.0 377.0,141 300,172.0 223.0,141" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="138.29999999999998" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Water level</text>
+<text x="300" y="150.1" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">≥ 75%?</text>
+<rect x="419.0" y="113.0" width="144" height="56" rx="0" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="491" y="132.39999999999998" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Close servo (0°).</text>
+<text x="491" y="144.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Enter FULL.</text>
+<text x="491" y="156.0" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Display CLOSE.</text>
+<circle cx="491" cy="196" r="11" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="491" y="199.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="bold">R</text>
+<polygon points="300,223.0 390.0,258 300,293.0 210.0,258" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="249.82999999999998" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9.5" font-weight="normal">Level exceeds the</text>
+<text x="300" y="261.04" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9.5" font-weight="normal">highest level reached</text>
+<text x="300" y="272.25" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9.5" font-weight="normal">during this fill?</text>
+<rect x="419.0" y="232.0" width="144" height="52" rx="0" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="491" y="249.39999999999998" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Update highest level.</text>
+<text x="491" y="261.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Reset the time of</text>
+<text x="491" y="273.0" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">last filling progress.</text>
+<polygon points="300,340.0 390.0,379 300,418.0 210.0,379" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="370.4" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Water ever detected</text>
+<text x="300" y="382.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">during this fill</text>
+<text x="300" y="394.0" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">(at least 1%)?</text>
+<polygon points="104,463.0 176.0,501 104,539.0 32.0,501" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="104" y="498.3" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">60 s since</text>
+<text x="104" y="510.09999999999997" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">opening?</text>
+<polygon points="300,463.0 383.0,501 300,539.0 217.0,501" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="492.4" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">120 s without</text>
+<text x="300" y="504.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">a new highest</text>
+<text x="300" y="516.0" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">water level?</text>
+<rect x="32.0" y="569.0" width="144" height="58" rx="0" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="104" y="589.4000000000001" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Keep servo OPEN.</text>
+<text x="104" y="601.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">Display OPEN and</text>
+<text x="104" y="613.0" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="normal">the live water level.</text>
+<rect x="217.0" y="569.0" width="166" height="58" rx="0" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="584.2249999999999" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9.5" font-weight="normal">Keep servo OPEN.</text>
+<text x="300" y="595.435" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9.5" font-weight="normal">Display FILLING once level</text>
+<text x="300" y="606.645" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9.5" font-weight="normal">exceeds the opening level.</text>
+<text x="300" y="617.855" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9.5" font-weight="normal">Otherwise, display OPEN.</text>
+<circle cx="104" cy="659" r="11" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="104" y="662.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="bold">R</text>
+<circle cx="300" cy="659" r="11" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="662.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="bold">R</text>
+<rect x="130.0" y="709.0" width="340" height="58" rx="0" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="735.165" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10.5" font-weight="normal">Close servo (0°); show NO WATER.</text>
+<text x="300" y="747.5550000000001" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10.5" font-weight="normal">Enter FAULT and start the 60 s retry cooldown.</text>
+<circle cx="300" cy="794" r="11" fill="white" stroke="black" stroke-width="0.9"/>
+<text x="300" y="797.2" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="10" font-weight="bold">R</text>
+<rect x="390.001708984375" y="122.25" width="17.99658203125" height="13.5" fill="white"/>
+<text x="399" y="131.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">Yes</text>
+<rect x="307.500244140625" y="189.25" width="14.999511718750002" height="13.5" fill="white"/>
+<text x="315" y="198.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">No</text>
+<rect x="396.001708984375" y="239.25" width="17.99658203125" height="13.5" fill="white"/>
+<text x="405" y="248.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">Yes</text>
+<rect x="307.500244140625" y="296.25" width="14.999511718750002" height="13.5" fill="white"/>
+<text x="315" y="305.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">No</text>
+<rect x="152.500244140625" y="360.25" width="14.999511718750002" height="13.5" fill="white"/>
+<text x="160" y="369.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">No</text>
+<rect x="306.001708984375" y="432.25" width="17.99658203125" height="13.5" fill="white"/>
+<text x="315" y="441.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">Yes</text>
+<rect x="110.500244140625" y="544.25" width="14.999511718750002" height="13.5" fill="white"/>
+<text x="118" y="553.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">No</text>
+<rect x="307.500244140625" y="544.25" width="14.999511718750002" height="13.5" fill="white"/>
+<text x="315" y="553.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">No</text>
+<rect x="18.001708984375" y="480.25" width="17.99658203125" height="13.5" fill="white"/>
+<text x="27" y="489.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">Yes</text>
+<rect x="456.001708984375" y="482.25" width="17.99658203125" height="13.5" fill="white"/>
+<text x="465" y="491.88" text-anchor="middle" font-family="Times New Roman,Times,serif" font-size="9" font-weight="normal">Yes</text>
+<text x="29" y="817.752" text-anchor="start" font-family="Times New Roman,Times,serif" font-size="8.6" font-weight="normal">Water already present at opening counts as detected. Each new highest filtered level resets the stall timer.</text>
+<text x="29" y="831.752" text-anchor="start" font-family="Times New Roman,Times,serif" font-size="8.6" font-weight="normal">Level dips do not reset progress. Rising water has no overall fill-time limit. R: return to panel (a).</text>
+</svg>

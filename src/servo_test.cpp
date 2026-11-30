@@ -3,7 +3,7 @@
  *  SERVO TEST - can the servo open the faucet?
  * ================================================================
  *  Repeats forever:
- *    OPEN  (90 deg) -> wait 6 s -> CLOSE (0 deg) -> wait 6 s -> ...
+ *    OPEN  (180 deg) -> wait 6 s -> CLOSE (0 deg) -> wait 6 s -> ...
  *  Nothing else runs (no sensors, no LCD).
  *
  *  Wiring: orange -> D7, red -> 5V, brown -> GND
@@ -16,7 +16,7 @@
 
 const uint8_t PIN_SERVO    = 7;
 const int     CLOSED_ANGLE = 0;     // faucet closed
-const int     OPEN_ANGLE   = 90;    // faucet open
+const int     OPEN_ANGLE   = 180;   // faucet open
 const unsigned long WAIT_MS = 6000; // time between moves (6 seconds)
 
 Servo testServo;
@@ -36,10 +36,10 @@ void setup() {
 void loop() {
   cycle++;
 
-  // OPEN: rotate to 90 deg (full speed) and hold for 6 s
+  // OPEN: rotate to 180 deg (full speed) and hold for 6 s
   Serial.print(F("Cycle "));
   Serial.print(cycle);
-  Serial.println(F(": OPEN  -> 90 deg"));
+  Serial.println(F(": OPEN  -> 180 deg"));
   testServo.write(OPEN_ANGLE);
   delay(WAIT_MS);
 
