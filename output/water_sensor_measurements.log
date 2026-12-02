@@ -1,0 +1,48 @@
+Diagnostic: water_sensor_test, COM9, 9600 baud
+Capture: dry run 1; user confirmed dry sensing strips ready; 20 samples
+settle_ms=10 min=672 median=675 max=705
+settle_ms=50 min=672 median=675 max=705
+settle_ms=100 min=673 median=675 max=705
+Calibration pending partial/full captures and repeatability check.
+
+Capture: partial run 1; user confirmed partly immersed sensing strips ready; 20 samples
+settle_ms=10 min=961 median=964 max=967
+settle_ms=50 min=961 median=965 max=967
+settle_ms=100 min=963 median=965 max=967
+Calibration pending full capture and repeatability check.
+
+Capture: full run 1; user confirmed full calibration mark ready; 20 samples
+settle_ms=10 min=949 median=951 max=952
+settle_ms=50 min=950 median=951 max=952
+settle_ms=100 min=949 median=951 max=953
+Full readings are below partial run 1 at all timings; no timing qualifies yet.
+Calibration endpoints remain unchanged pending repeat captures.
+
+Capture: full run 2; same full placement requested; 20 samples
+settle_ms=10 min=952 median=953 max=955
+settle_ms=50 min=953 median=954 max=955
+settle_ms=100 min=953 median=954 max=955
+Full repeat remains below partial run 1. Partial and dry repeats pending.
+
+Capture: dry run 2; user confirmed sensor dried; 20 samples
+settle_ms=10 min=709 median=711 max=714
+settle_ms=50 min=712 median=713 max=717
+settle_ms=100 min=711 median=713 max=717
+Dry median shifted from 675 to 711-713; still separated from wet captures.
+Partial repeat and installed-bowl calibration pending; endpoints unchanged.
+
+Capture: dry run 3; user confirmed dried again; 20 samples
+settle_ms=10 min=710 median=714 max=1019
+settle_ms=50 min=714 median=716 max=1012
+settle_ms=100 min=713 median=715 max=1018
+Sample 9: raw10=1019 raw50=1012 raw100=1018; other samples 710-719.
+Near-full-scale excursion occurs at all settling times in one dry cycle.
+Calibration endpoints unchanged; cause of excursion not established.
+
+Source update requested: retain opening/closing logic; apply provisional endpoints.
+LEVEL_RAW_EMPTY=714 (dry run 3 median at 10 ms)
+LEVEL_RAW_FULL=953 (full run 2 median at 10 ms)
+LEVEL_SETTLE_MS=10 unchanged; longer delays showed no material improvement.
+Recent dry 710-719 maps to 0-2%; raw 894 maps to the unchanged 75% close threshold.
+This corrects endpoint mismatch only; partial/full ordering and dry spikes unresolved.
+LCD normal status mode enabled; control conditions and timers unchanged.
