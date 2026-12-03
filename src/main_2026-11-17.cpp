@@ -73,15 +73,29 @@ const int FULL_HYSTERESIS = 5;        // stay "FULL" until level drops below 75-
 //   1. Open the Serial Monitor (9600 baud) and watch "raw=".
 //   2. Put the sensor in the EMPTY bowl  -> write that number in LEVEL_RAW_EMPTY.
 //   3. Fill the bowl to your FULL mark   -> write that number in LEVEL_RAW_FULL.
-const int LEVEL_RAW_EMPTY = 100;
-const int LEVEL_RAW_FULL  = 520;
+// Measured on this sensor (output/water_sensor_measurements.log): dry ~675-714, full ~951-954.
+const int LEVEL_RAW_EMPTY = 714;
+const int LEVEL_RAW_FULL  = 953;
+
+// Readings outside this window mean the level sensor is unplugged, broken or shorted
+// (a loose wire reads near 0, which would otherwise look like an "empty" bowl).
+const int LEVEL_RAW_MIN_VALID = 600;
+const int LEVEL_RAW_MAX_VALID = 1015;
+const uint8_t LEVEL_SAMPLE_COUNT = 5;   // median of 5 samples rejects single noisy readings
+
+// While FULL and hot, the level must read below 75 % this many seconds in a row
+// before topping up again (stops the faucet fluttering when the level hovers at 74-75 %).
+const uint8_t HOT_REOPEN_READINGS = 3;
+
+// The DS18B20 reports exactly 85.0 C after a power glitch / unfinished conversion.
+const float TEMP_POWER_ON_VALUE = 85.0;
 
 // ---- Servo (SG92R) ----
 // Adjust these angles so they match your faucet's closed and open positions.
 // If the servo turns the wrong way for your faucet, swap the two numbers
 // (for example CLOSED = 90, OPEN = 0) or mount the servo the other way round.
 const int SERVO_CLOSED_ANGLE = 0;
-const int SERVO_OPEN_ANGLE   = 90;
+const int SERVO_OPEN_ANGLE   = 180;
 
 // ---- LCD test mode ----
 // true  = line 2 shows "OPEN" / "CLOSE" (what the servo is doing) - for testing
@@ -115,7 +129,7 @@ Servo             faucetServo;
 //  FULL      -> faucet closed after a good fill ("FULL").
 //  FAULT     -> faucet closed because of a problem ("NO WATER" / "SENSOR ERROR").
 enum State { IDLE, REFILLING, FULL, FAULT };
-enum Fault { FAULT_NONE, FAULT_NO_WATER, FAULT_SENSOR };
+enum Fault { FAULT_NONE, FAULT_NO_WATER, FAULT_SENSOR, FAULT_LEVEL };
 
 State state = IDLE;
 Fault fault = FAULT_NONE;
@@ -127,8 +141,10 @@ float temperatureC = DEVICE_DISCONNECTED_C;  // last temperature reading
 bool  tempValid    = false;                  // true when the reading is OK
 bool  haveFirstReading = false;              // false until the first 1 s read
 
-int levelRaw     = 0;    // 0-1023 from the sensor
+int levelRaw     = 0;    // 0-1023 from the sensor (median of LEVEL_SAMPLE_COUNT)
 int levelPercent = 0;    // 0-100 %
+bool levelValid  = false;          // false when the raw reading is out of range
+uint8_t hotLowCount = 0;           // consecutive "hot and below 75 %" readings while FULL
 
 int servoAngle  = SERVO_CLOSED_ANGLE;  // where the servo is right now
 int servoTarget = SERVO_CLOSED_ANGLE;  // where the servo is moving to
@@ -171,8 +187,22 @@ void readWaterLevel() {
   digitalWrite(PIN_LEVEL_POWER, HIGH);   // power the sensor ON
   delay(LEVEL_SETTLE_MS);                // very short wait (10 ms) for it to settle
   analogRead(PIN_LEVEL_SIGNAL);          // first reading is thrown away
-  levelRaw = analogRead(PIN_LEVEL_SIGNAL);
+  int samples[LEVEL_SAMPLE_COUNT];
+  for (uint8_t i = 0; i < LEVEL_SAMPLE_COUNT; i++) {
+    samples[i] = analogRead(PIN_LEVEL_SIGNAL);
+  }
   digitalWrite(PIN_LEVEL_POWER, LOW);    // power OFF again (less corrosion)
+
+  // Sort the few samples and take the middle one (median)
+  for (uint8_t i = 1; i < LEVEL_SAMPLE_COUNT; i++) {
+    int v = samples[i];
+    int8_t j = i - 1;
+    while (j >= 0 && samples[j] > v) { samples[j + 1] = samples[j]; j--; }
+    samples[j + 1] = v;
+  }
+  levelRaw = samples[LEVEL_SAMPLE_COUNT / 2];
+
+  levelValid = (levelRaw >= LEVEL_RAW_MIN_VALID && levelRaw <= LEVEL_RAW_MAX_VALID);
 
   // Straight-line conversion: EMPTY -> 0 %, FULL -> 100 %
   long pct = (long)(levelRaw - LEVEL_RAW_EMPTY) * 100L / (LEVEL_RAW_FULL - LEVEL_RAW_EMPTY);
@@ -184,7 +214,8 @@ void readWaterLevel() {
 // we ask for a measurement, come back 1 s later to collect it, and ask again.
 void readTemperature() {
   temperatureC = tempSensor.getTempCByIndex(0);
-  tempValid = (temperatureC != DEVICE_DISCONNECTED_C);  // -127 C = disconnected
+  tempValid = (temperatureC != DEVICE_DISCONNECTED_C)   // -127 C = disconnected
+           && (temperatureC != TEMP_POWER_ON_VALUE);    // 85 C = power-on/glitch value
   tempSensor.requestTemperatures();                     // start the next measurement
 }
 
@@ -208,13 +239,17 @@ const char *statusText() {
   switch (state) {
     case REFILLING: return "REFILL";
     case FULL:      return "FULL";
-    case FAULT:     return (fault == FAULT_SENSOR) ? "SENSOR ERROR" : "NO WATER";
+    case FAULT:
+      if (fault == FAULT_SENSOR) return "SENSOR ERROR";
+      if (fault == FAULT_LEVEL)  return "LEVEL ERROR";
+      return "NO WATER";
     default:        return "Monitoring...";
   }
 }
 
 // ---- Switch to a new state and print it ----
 void enterState(State newState, Fault newFault = FAULT_NONE) {
+  if (newState == FULL) hotLowCount = 0;
   state = newState;
   fault = newFault;
   Serial.print(F(">> State changed to: "));
@@ -229,6 +264,13 @@ void updateStateMachine(unsigned long now) {
   if (!tempValid) {
     closeFaucet();
     if (!(state == FAULT && fault == FAULT_SENSOR)) enterState(FAULT, FAULT_SENSOR);
+    return;
+  }
+
+  // A broken / unplugged level sensor also closes the faucet (never "looks empty").
+  if (!levelValid) {
+    closeFaucet();
+    if (!(state == FAULT && fault == FAULT_LEVEL)) enterState(FAULT, FAULT_LEVEL);
     return;
   }
 
@@ -263,12 +305,20 @@ void updateStateMachine(unsigned long now) {
 
     case FULL:
       if (isHot && !bowlFilled) {
-        // Hot (>= 33 C) and the level dropped below 75 %: top up right away,
-        // even though the bowl is not empty.
-        openFaucet();
-        fillStartMs = now;
-        enterState(REFILLING);
-      } else if (levelPercent < LEVEL_CLOSE - FULL_HYSTERESIS) {
+        // Hot (>= 33 C) and the level dropped below 75 %: top up,
+        // even though the bowl is not empty - but only after several
+        // readings in a row, so a level hovering at 74-75 % does not flutter.
+        if (hotLowCount < HOT_REOPEN_READINGS) hotLowCount++;
+        if (hotLowCount >= HOT_REOPEN_READINGS) {
+          hotLowCount = 0;
+          openFaucet();
+          fillStartMs = now;
+          enterState(REFILLING);
+        }
+        break;
+      }
+      hotLowCount = 0;   // condition broken: start counting again next time
+      if (levelPercent < LEVEL_CLOSE - FULL_HYSTERESIS) {
         // Not hot: wait until the pet has drunk a little (below 70 %),
         // then go back to IDLE ("Monitoring...").
         enterState(IDLE);
@@ -276,8 +326,8 @@ void updateStateMachine(unsigned long now) {
       break;
 
     case FAULT:
-      if (fault == FAULT_SENSOR) {
-        // Sensor is OK again (we got past the check at the top) -> resume.
+      if (fault == FAULT_SENSOR || fault == FAULT_LEVEL) {
+        // Sensors are OK again (we got past the checks at the top) -> resume.
         enterState(IDLE);
       } else if (now - faultStartMs >= NO_WATER_RETRY_MS) {
         // "NO WATER": wait a while (someone may refill the tank), then try again.
@@ -307,8 +357,9 @@ void updateLcd(unsigned long now) {
   if (!haveFirstReading) { lcdPrintLine(1, ""); return; }
 
   const char *status = statusText();
-  if (LCD_SHOW_SERVO) {
-    // Test mode: show where the servo is going (OPEN or CLOSE)
+  if (LCD_SHOW_SERVO && state != FAULT) {
+    // Test mode: show where the servo is going (OPEN or CLOSE).
+    // Faults (NO WATER / SENSOR ERROR / LEVEL ERROR) are always shown.
     status = (servoTarget == SERVO_OPEN_ANGLE) ? "OPEN" : "CLOSE";
   }
   char levelStr[8];
